@@ -2,7 +2,26 @@ import {generateSEO} from './ai.mjs';
 import express from 'express';import multer from 'multer';import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
 const app=express(), E=process.env; if(!E.STUDIO_PASSWORD||E.STUDIO_PASSWORD.startsWith('replace-'))throw Error('Set STUDIO_PASSWORD in .env');
 import pg from 'pg';
-const pool=new pg.Pool({connectionString:E.DATABASE_URL});
+const databaseUrl = (
+  E.DATABASE_URL || E.DATABASE_PUBLIC_URL || ''
+).trim();
+
+if (!databaseUrl.startsWith('postgresql://') &&
+    !databaseUrl.startsWith('postgres://')) {
+  throw new Error(
+    'DATABASE_URL is missing or invalid. Check Railway variables.'
+  );
+}
+
+const pool = new pg.Pool({
+  connectionString: databaseUrl,
+  connectionTimeoutMillis: 15000,
+  keepAlive: true
+});
+
+pool.on('error', (err) => {
+  console.error('Database connection error:', err.code);
+});
 const q=(sql,args=[])=>pool.query(sql,args);
 const hash=(p,salt=crypto.randomBytes(16).toString('hex'))=>salt+':'+crypto.scryptSync(p,salt,64).toString('hex');
 const eq=(a,b)=>crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(),crypto.createHash('sha256').update(b).digest());
