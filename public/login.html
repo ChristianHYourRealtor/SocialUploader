@@ -1,0 +1,118 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pino Agency | Social Studio</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #14213D;
+  font-family: Arial, sans-serif;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 20px;
+}
+.card {
+  background: #F7F5EF;
+  padding: 36px;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 420px;
+  border-top: 5px solid #B8860B;
+  box-shadow: 0 20px 60px #0004;
+}
+h1 { color: #14213D; margin-bottom: 8px; }
+.brand {
+  color: #B8860B;
+  font-size: 12px;
+  letter-spacing: 3px;
+  font-weight: bold;
+}
+p { color: #64748b; }
+label { display: block; margin-top: 20px; }
+input {
+  width: 100%;
+  padding: 13px;
+  margin-top: 8px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 16px;
+}
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 24px;
+  background: #0F766E;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+#error { color: #b91c1c; }
+.footer {
+  text-align: center;
+  font-size: 12px;
+  margin-top: 25px;
+}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand">THE PINO AGENCY</div>
+  <h1>Social Studio</h1>
+  <p>Welcome to your marketing workspace.</p>
+
+  <form id="login">
+    <label for="username">Username</label>
+    <input id="username" autocomplete="username" required>
+
+    <label for="password">Password</label>
+    <input id="password" type="password"
+      autocomplete="current-password" required>
+
+    <button type="submit">Sign In</button>
+    <p id="error" role="alert"></p>
+  </form>
+
+  <p class="footer">
+    Private agent access · The Pino Agency
+  </p>
+</div>
+
+<script>
+document.getElementById('login').onsubmit =
+async function(e) {
+  e.preventDefault();
+  const error = document.getElementById('error');
+  error.textContent = '';
+  try {
+    const response = await fetch('/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-studio-request': '1'
+      },
+      body: JSON.stringify({
+        username: document.getElementById('username').value,
+        password: document.getElementById('password').value
+      })
+    });
+    if (response.ok) {
+      window.location.href = '/';
+    } else {
+      error.textContent = response.status === 429
+        ? 'Too many attempts. Try again later.'
+        : 'Unable to sign in. Check your credentials.';
+    }
+  } catch {
+    error.textContent = 'Connection failed. Try again.';
+  }
+};
+</script>
+</body>
+</html>
