@@ -11,4 +11,358 @@ const $=id=>document.getElementById(id), names={youtube:'YouTube Shorts',tiktok:
 let generation=0, controller; function select(f){if(!f)return;file=f;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);$('preview').src=url;$('preview').hidden=false; generation++;controller?.abort(); for(const id of ['title','caption','tags','keywords','transcript',...Object.keys(names).map(p=>'cap-'+p)])$(id).value=''; $('confirm').checked=false; $('generate').disabled=false; $('publish').disabled=false; if($('analyze').checked)generate(); else $('ai-status').textContent='Video selected. Automatic analysis is off.';}$('video').onchange=e=>select(e.target.files[0]);$('drop').ondragover=e=>e.preventDefault();$('drop').ondrop=e=>{e.preventDefault();select(e.dataTransfer.files[0])};$('generate').onclick=generate; async function generate(){const status=$('ai-status');if(location.protocol==='file:'){status.textContent='Static preview only. Deploy the backend and configure an OpenAI API key to generate live captions.';return}const current=++generation;controller?.abort();controller=new AbortController();const data=new FormData();data.append('details',JSON.stringify({title:$('title').value,notes:$('caption').value,topic:$('topic').value,location:$('location').value}));if($('analyze').checked){if(!file){status.textContent='Choose a video first.';return}data.append('video',file)}$('generate').disabled=true;$('publish').disabled=true;$('confirm').checked=false;status.textContent='Generating platform-specific SEO copy…';try{const r=await fetch('/api/seo',{method:'POST',headers:{'X-Studio-Request':'1'},body:data,signal:controller.signal});const d=await r.json();if(current!==generation)return;if(!r.ok)throw Error(d.error);$('title').value=d.title;$('caption').value=d.master;for(const p of Object.keys(names))$('cap-'+p).value=d[p];$('tags').value=d.tags.join(', ');$('keywords').value=d.keywords.join(', ');$('transcript').value=d.transcript||'';$('confirm').checked=false;status.textContent='AI draft ready. Verify facts, attribution and captions before publishing.'}catch(e){if(current===generation)status.textContent='AI generation failed: '+e.message+' — use Regenerate to retry.'}finally{if(current===generation){$('generate').disabled=false;$('publish').disabled=false}}};
 async function refresh(){try{const r=await fetch('/api/status');if(!r.ok)return;config=await r.json();for(const p of Object.keys(names)){const s=$('status-'+p);s.textContent=config[p]?'Configured':'Not configured';s.className='status'+(config[p]?' ok':'')}const h=await fetch('/api/jobs');if(!h.ok)return;const jobs=await h.json();$('history').replaceChildren();for(const j of jobs){const d=document.createElement('div');d.className='job';const b=document.createElement('strong');b.textContent=j.title;d.append(b);for(const [p,v] of Object.entries(j.results)){const line=document.createElement('p');line.textContent=names[p]+': '+v.state+(v.error?' — '+v.error:'');d.append(line)}$('history').append(d)}if(!jobs.length)$('history').textContent='No posts yet.'}catch{}}
 $('publish').onclick=async()=>{const msg=$('message');const platforms=Object.keys(names).filter(p=>$('use-'+p).checked);if(!file||!$('title').value.trim()||!platforms.length||!$('confirm').checked){msg.textContent='Select a video, title, channels and approve the post.';return}if(platforms.some(p=>!config[p])){msg.textContent='Selected channels are not configured. Connect credentials on the server first. No video was uploaded.';return}const data=new FormData();data.append('video',file);data.append('details',JSON.stringify({title:$('title').value,tags:$('tags').value.split(',').map(x=>x.trim()).filter(Boolean),platforms,captions:Object.fromEntries(platforms.map(p=>[p,$('cap-'+p).value])),when:$('when').value?new Date($('when').value).toISOString():null}));$('publish').disabled=true;try{const r=await fetch('/api/jobs',{method:'POST',headers:{'X-Studio-Request':'1'},body:data});const d=await r.json();if(!r.ok)throw Error(d.error);msg.textContent='Job queued. Check publishing history for updates.';$('confirm').checked=false;refresh()}catch(e){msg.textContent=e.message}finally{$('publish').disabled=false}};refresh();setInterval(refresh,10000);
-</script></html>
+
+</script>
+
+<style>
+.account-nav {
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:20px;
+}
+.account-panel {
+  margin-bottom:20px;
+}
+.account-panel[hidden] {
+  display:none;
+}
+.user-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+  padding:14px 0;
+  border-bottom:1px solid var(--line);
+}
+.account-message {
+  color:var(--brand);
+  white-space:pre-wrap;
+}
+</style>
+
+<script>
+const accountArea = document.createElement('div');
+
+accountArea.innerHTML = `
+<div class="panel">
+  <p class="eyebrow">My Workspace</p>
+  <h2 id="accountWelcome">My Account</h2>
+  <div class="account-nav">
+    <button id="profileButton">My Profile</button>
+    <button id="connectionsButton">
+      Social Connections
+    </button>
+    <button id="usersButton" hidden>
+      Manage Users
+    </button>
+    <button id="logoutButton" class="secondary">
+      Sign Out
+    </button>
+  </div>
+  <p id="accountMessage" class="account-message"></p>
+</div>
+
+<div id="profilePanel"
+     class="panel account-panel" hidden>
+  <h2>My Profile</h2>
+  <label>Full Name</label>
+  <input id="profileName">
+  <label>Business Phone</label>
+  <input id="profilePhone">
+  <label>Primary Market</label>
+  <input id="profileMarket">
+  <label>Marketing Tone</label>
+  <select id="profileTone">
+    <option>Professional</option>
+    <option>Friendly</option>
+    <option>Educational</option>
+    <option>Conversational</option>
+  </select>
+  <div class="actions">
+    <button id="saveProfile">Save Profile</button>
+  </div>
+  <h2 style="margin-top:25px">Change Password</h2>
+  <label>Current Password</label>
+  <input id="oldPassword" type="password"
+         autocomplete="current-password">
+  <label>New Password (12 characters minimum)</label>
+  <input id="newPassword" type="password"
+         autocomplete="new-password">
+  <div class="actions">
+    <button id="changePassword">Change Password</button>
+  </div>
+</div>
+
+<div id="connectionsPanel"
+     class="panel account-panel" hidden>
+  <h2>My Social Media Connections</h2>
+  <p class="muted">
+    These credentials belong to your account only.
+    Leave fields blank to keep existing credentials.
+  </p>
+  <label>YouTube Access Token</label>
+  <input id="YOUTUBE_TOKEN" type="password"
+         autocomplete="off">
+  <label>TikTok Access Token</label>
+  <input id="TIKTOK_TOKEN" type="password"
+         autocomplete="off">
+  <label>Facebook / Instagram Access Token</label>
+  <input id="META_TOKEN" type="password"
+         autocomplete="off">
+  <label>Facebook Page ID</label>
+  <input id="FACEBOOK_PAGE_ID">
+  <label>Instagram Business Account ID</label>
+  <input id="INSTAGRAM_ID">
+  <div class="actions">
+    <button id="saveConnections">
+      Save Connections
+    </button>
+  </div>
+  <p class="notice">
+    Manual credential setup is currently required.
+    One-click social login is not available yet.
+  </p>
+</div>
+
+<div id="usersPanel"
+     class="panel account-panel" hidden>
+  <h2>Manage Users</h2>
+  <p class="muted">
+    Create and manage agent access to Social Studio.
+  </p>
+  <form id="createUserForm">
+    <label>New Username</label>
+    <input id="newUsername" required
+           autocomplete="off">
+    <label>Temporary Password</label>
+    <input id="newUserPassword" type="password"
+           minlength="12" required
+           autocomplete="new-password">
+    <div class="actions">
+      <button type="submit">Add New User</button>
+    </div>
+  </form>
+  <h2 style="margin-top:25px">Existing Users</h2>
+  <div id="userList"></div>
+</div>
+`;
+
+document.querySelector('main').prepend(accountArea);
+
+const A = id => document.getElementById(id);
+
+function accountMessage(message) {
+  A('accountMessage').textContent = message;
+}
+
+async function accountAPI(endpoint, data) {
+  const options = data === undefined ? {} : {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Studio-Request': '1'
+    },
+    body: JSON.stringify(data)
+  };
+
+  const response = await fetch(endpoint, options);
+
+  if (response.status === 401) {
+    window.location.href = '/login';
+    throw Error('Please sign in again.');
+  }
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw Error(result.error || 'Request failed.');
+  }
+
+  return result;
+}
+
+function showAccountPanel(id) {
+  for (const panel of [
+    'profilePanel',
+    'connectionsPanel',
+    'usersPanel'
+  ]) {
+    A(panel).hidden = panel !== id;
+  }
+  accountMessage('');
+}
+
+async function loadAccount() {
+  try {
+    const me = await accountAPI('/api/me');
+
+    A('accountWelcome').textContent =
+      'Welcome, ' + (me.profile?.name || me.username);
+
+    A('usersButton').hidden = !me.admin;
+    A('profileName').value = me.profile?.name || '';
+    A('profilePhone').value = me.profile?.phone || '';
+    A('profileMarket').value = me.profile?.market || '';
+    A('profileTone').value =
+      me.profile?.tone || 'Professional';
+
+    if (me.profile?.market && A('location')) {
+      A('location').value = me.profile.market;
+    }
+  } catch (e) {
+    accountMessage(e.message);
+  }
+}
+
+A('profileButton').onclick = () =>
+  showAccountPanel('profilePanel');
+
+A('connectionsButton').onclick = () =>
+  showAccountPanel('connectionsPanel');
+
+A('usersButton').onclick = async () => {
+  showAccountPanel('usersPanel');
+  await loadUsers();
+};
+
+A('saveProfile').onclick = async () => {
+  try {
+    await accountAPI('/api/profile', {
+      name: A('profileName').value,
+      phone: A('profilePhone').value,
+      market: A('profileMarket').value,
+      tone: A('profileTone').value
+    });
+    await loadAccount();
+    accountMessage('Profile saved successfully.');
+  } catch (e) {
+    accountMessage(e.message);
+  }
+};
+
+A('changePassword').onclick = async () => {
+  try {
+    await accountAPI('/api/password', {
+      old: A('oldPassword').value,
+      password: A('newPassword').value
+    });
+    window.location.href = '/login';
+  } catch (e) {
+    accountMessage(e.message);
+  }
+};
+
+A('saveConnections').onclick = async () => {
+  const fields = [
+    'YOUTUBE_TOKEN',
+    'TIKTOK_TOKEN',
+    'META_TOKEN',
+    'FACEBOOK_PAGE_ID',
+    'INSTAGRAM_ID'
+  ];
+
+  const data = {};
+
+  for (const field of fields) {
+    const value = A(field).value.trim();
+    if (value) data[field] = value;
+  }
+
+  if (!Object.keys(data).length) {
+    accountMessage('Enter a credential first.');
+    return;
+  }
+
+  try {
+    await accountAPI('/api/connections', data);
+
+    for (const field of fields) {
+      A(field).value = '';
+    }
+
+    accountMessage('Social connections saved.');
+    refresh();
+  } catch (e) {
+    accountMessage(e.message);
+  }
+};
+
+async function loadUsers() {
+  try {
+    const users = await accountAPI('/api/users');
+    A('userList').replaceChildren();
+
+    for (const user of users) {
+      const row = document.createElement('div');
+      row.className = 'user-row';
+
+      const name = document.createElement('strong');
+      name.textContent = user.username +
+        (user.admin ? ' — Administrator' : ' — Agent');
+
+      const status = document.createElement('span');
+      status.textContent =
+        user.active ? 'Active' : 'Disabled';
+
+      row.append(name, status);
+
+      if (!user.admin) {
+        const button = document.createElement('button');
+        button.className = 'secondary';
+        button.textContent =
+          user.active ? 'Disable' : 'Enable';
+
+        button.onclick = async () => {
+          try {
+            await accountAPI('/api/users/state', {
+              id: user.id,
+              active: !user.active
+            });
+            await loadUsers();
+          } catch (e) {
+            accountMessage(e.message);
+          }
+        };
+
+        row.append(button);
+      }
+
+      A('userList').append(row);
+    }
+  } catch (e) {
+    accountMessage(e.message);
+  }
+}
+
+A('createUserForm').onsubmit = async e => {
+  e.preventDefault();
+
+  try {
+    await accountAPI('/api/users', {
+      username: A('newUsername').value.trim(),
+      password: A('newUserPassword').value
+    });
+
+    A('createUserForm').reset();
+    await loadUsers();
+    accountMessage('New agent account created.');
+  } catch (e) {
+    accountMessage(e.message);
+  }
+};
+
+A('logoutButton').onclick = async () => {
+  try {
+    await accountAPI('/api/logout', {});
+    window.location.href = '/login';
+  } catch (e) {
+    accountMessage(e.message);
+  }
+};
+
+loadAccount();
+</script>
+</html>
+
